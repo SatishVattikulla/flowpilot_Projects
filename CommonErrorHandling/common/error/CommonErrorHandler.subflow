@@ -6,17 +6,17 @@
     <colorGraphic16 xmi:type="utility:GIFFileGraphic" resourceName="platform:/plugin/CommonErrorHandling/icons/full/obj16/CommonErrorHandler.gif"/>
     <colorGraphic32 xmi:type="utility:GIFFileGraphic" resourceName="platform:/plugin/CommonErrorHandling/icons/full/obj30/CommonErrorHandler.gif"/>
     <composition>
-      <nodes xmi:type="eflow:FCMSource" xmi:id="FCMSource_1" location="50,50">
+      <nodes xmi:type="eflow:FCMSource" xmi:id="InTerminal.Input_1" location="50,50">
         <translation xmi:type="utility:ConstantString" string="ErrorInput"/>
       </nodes>
       <nodes xmi:type="ComIbmCompute.msgnode:FCMComposite_1" xmi:id="FCMComposite_1_1" location="250,50" computeExpression="esql://routine/common.error#CommonErrorHandler_Compute.Main" computeMode="destinationAndMessage">
         <translation xmi:type="utility:ConstantString" string="BuildErrorRecordAndReply"/>
       </nodes>
-      <nodes xmi:type="eflow:FCMSink" xmi:id="FCMSink_1" location="450,50">
+      <nodes xmi:type="eflow:FCMSink" xmi:id="OutTerminal.Output_1" location="450,50">
         <translation xmi:type="utility:ConstantString" string="ErrorOutput"/>
       </nodes>
-      <connections xmi:type="eflow:FCMConnection" xmi:id="FCMConnection_1" targetNode="FCMComposite_1_1" sourceNode="FCMSource_1" sourceTerminalName="OutTerminal.out" targetTerminalName="InTerminal.in"/>
-      <connections xmi:type="eflow:FCMConnection" xmi:id="FCMConnection_2" targetNode="FCMSink_1" sourceNode="FCMComposite_1_1" sourceTerminalName="OutTerminal.out" targetTerminalName="InTerminal.in"/>
+      <connections xmi:type="eflow:FCMConnection" xmi:id="FCMConnection_1" targetNode="FCMComposite_1_1" sourceNode="InTerminal.Input_1" sourceTerminalName="OutTerminal.out" targetTerminalName="InTerminal.in"/>
+      <connections xmi:type="eflow:FCMConnection" xmi:id="FCMConnection_2" targetNode="OutTerminal.Output_1" sourceNode="FCMComposite_1_1" sourceTerminalName="OutTerminal.out" targetTerminalName="InTerminal.in"/>
     </composition>
     <propertyOrganizer/>
     <stickyBoard/>
