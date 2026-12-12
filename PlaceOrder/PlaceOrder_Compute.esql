@@ -12,8 +12,12 @@ CREATE COMPUTE MODULE PlaceOrder_Compute
 		DECLARE vReason CHARACTER;
 		DECLARE vOrderId CHARACTER;
 		DECLARE vTotalPrice DECIMAL;
+		DECLARE vCustomerId CHARACTER;
+		DECLARE vDeliveryPostcode CHARACTER;
 
 		SET vProductCode = COALESCE(FIELDVALUE(reqRef.productCode), '');
+		SET vCustomerId = COALESCE(FIELDVALUE(reqRef.customerId), '');
+		SET vDeliveryPostcode = COALESCE(FIELDVALUE(reqRef.deliveryPostcode), '');
 
 		-- Input validation: missing or invalid fields return HTTP 400 through the common error handler
 		IF vProductCode = '' THEN
@@ -21,6 +25,20 @@ CREATE COMPUTE MODULE PlaceOrder_Compute
 			SET Environment.ClientError.code = 'VALIDATION_ERROR';
 			SET Environment.ClientError.message = 'productCode is required.';
 			THROW USER EXCEPTION SEVERITY 3 MESSAGE 2952 VALUES('Validation failed', 'productCode is missing');
+		END IF;
+
+		IF vCustomerId = '' THEN
+			CREATE LASTCHILD OF Environment TYPE Name NAME 'ClientError';
+			SET Environment.ClientError.code = 'VALIDATION_ERROR';
+			SET Environment.ClientError.message = 'customerId is required.';
+			THROW USER EXCEPTION SEVERITY 3 MESSAGE 2952 VALUES('Validation failed', 'customerId is missing');
+		END IF;
+
+		IF vDeliveryPostcode = '' THEN
+			CREATE LASTCHILD OF Environment TYPE Name NAME 'ClientError';
+			SET Environment.ClientError.code = 'VALIDATION_ERROR';
+			SET Environment.ClientError.message = 'deliveryPostcode is required.';
+			THROW USER EXCEPTION SEVERITY 3 MESSAGE 2952 VALUES('Validation failed', 'deliveryPostcode is missing');
 		END IF;
 
 		SET vQuantityDecimal = CAST(FIELDVALUE(reqRef.quantity) AS DECIMAL DEFAULT NULL);
