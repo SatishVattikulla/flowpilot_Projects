@@ -3,6 +3,7 @@
 	<name>PlaceOrder</name>
 	<comment></comment>
 	<projects>
+		<project>CommonErrorHandling</project>
 	</projects>
 	<buildSpec>
 		<buildCommand>

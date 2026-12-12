@@ -1,0 +1,79 @@
+BROKER SCHEMA common.error
+
+CREATE COMPUTE MODULE CommonErrorHandler_Compute
+	CREATE FUNCTION Main() RETURNS BOOLEAN
+	BEGIN
+		DECLARE ex REFERENCE TO InputExceptionList.*[1];
+		DECLARE vNumber INTEGER 0;
+		DECLARE vNode CHARACTER '';
+		DECLARE vCause CHARACTER '';
+		DECLARE vIsParseError BOOLEAN;
+		DECLARE vClientCode CHARACTER;
+		DECLARE vClientMessage CHARACTER;
+		DECLARE vRef CHARACTER;
+		DECLARE vStatus INTEGER 500;
+		DECLARE vErrorCode CHARACTER 'INTERNAL_ERROR';
+		DECLARE vMessage CHARACTER 'An unexpected error occurred. Quote the reference when contacting support.';
+
+		SET vIsParseError = FALSE;
+
+		-- Unique reference shared by the event log record and the client reply
+		SET vRef = 'ERR-' || UUIDASCHAR;
+
+		-- Walk the ExceptionList: find parse errors and keep the innermost numbered exception
+		WHILE LASTMOVE(ex) DO
+			IF FIELDNAME(ex) = 'ParserException' THEN
+				SET vIsParseError = TRUE;
+			END IF;
+			IF FIELDVALUE(ex.Number) IS NOT NULL THEN
+				SET vNumber = FIELDVALUE(ex.Number);
+				SET vNode = COALESCE(FIELDVALUE(ex.Label), vNode);
+				SET vCause = COALESCE(FIELDVALUE(ex.Text), vCause);
+			END IF;
+			MOVE ex LASTCHILD;
+		END WHILE;
+
+		-- Client-safe error details set by the raising code (validation errors only)
+		SET vClientCode = FIELDVALUE(Environment.ClientError.code);
+		SET vClientMessage = FIELDVALUE(Environment.ClientError.message);
+
+		IF vIsParseError THEN
+			SET vStatus = 400;
+			SET vErrorCode = 'INVALID_JSON';
+			SET vMessage = 'The request body is not valid JSON.';
+		ELSEIF vClientMessage IS NOT NULL THEN
+			SET vStatus = 400;
+			SET vErrorCode = COALESCE(vClientCode, 'INVALID_REQUEST');
+			SET vMessage = vClientMessage;
+		END IF;
+
+		-- Build the error record (this handler is the only place that creates Environment.Error)
+		CREATE LASTCHILD OF Environment TYPE Name NAME 'Error';
+		SET Environment.Error.reference = vRef;
+		SET Environment.Error.failedNode = vNode;
+		SET Environment.Error.errorNumber = vNumber;
+		SET Environment.Error.errorCode = vErrorCode;
+		SET Environment.Error.httpStatus = vStatus;
+		SET Environment.Error.cause = vCause;
+		SET Environment.Error.timestamp = CURRENT_TIMESTAMP;
+
+		-- Write the error to the integration server event log, reference first
+		LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(vRef, vErrorCode, CAST(vStatus AS CHARACTER), vNode, vCause);
+
+		-- HTTP reply: status code, then a JSON body with no internal details
+		SET OutputLocalEnvironment = InputLocalEnvironment;
+		SET OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode = vStatus;
+
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'HTTPReplyHeader' NAME 'HTTPReplyHeader';
+		SET OutputRoot.HTTPReplyHeader."Content-Type" = 'application/json';
+
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'JSON';
+		CREATE LASTCHILD OF OutputRoot.JSON TYPE Name NAME 'Data';
+		SET OutputRoot.JSON.Data.status = 'ERROR';
+		SET OutputRoot.JSON.Data.errorCode = vErrorCode;
+		SET OutputRoot.JSON.Data.message = vMessage;
+		SET OutputRoot.JSON.Data.reference = vRef;
+
+		RETURN TRUE;
+	END;
+END MODULE;

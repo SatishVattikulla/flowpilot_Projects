@@ -1,0 +1,3 @@
+# Prompt 2: add error handling
+
+Use the ace-error-handling skill to add production-ready error handling to the existing PlaceOrder application in this workspace. Create the common error handler as a reusable subflow in a shared library named CommonErrorHandling, and connect the HTTP Input catch terminal of PlaceOrder to it. Every error must get a unique reference, be written to the event log with that reference, and return a JSON reply with status, errorCode, message and reference. Return 400 for a missing or invalid field and for invalid or incomplete JSON, and 500 with a general message for anything else. Do not change the HTTP path, the business rules, or the replies for confirmed orders, unknown products and out of stock.

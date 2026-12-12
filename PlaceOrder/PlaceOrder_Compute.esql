@@ -4,6 +4,7 @@ CREATE COMPUTE MODULE PlaceOrder_Compute
 		DECLARE reqRef REFERENCE TO InputRoot.JSON.Data;
 		DECLARE vProductCode CHARACTER;
 		DECLARE vQuantity INTEGER;
+		DECLARE vQuantityDecimal DECIMAL;
 		DECLARE vProductName CHARACTER;
 		DECLARE vUnitPrice DECIMAL;
 		DECLARE vStock INTEGER;
@@ -13,7 +14,23 @@ CREATE COMPUTE MODULE PlaceOrder_Compute
 		DECLARE vTotalPrice DECIMAL;
 
 		SET vProductCode = COALESCE(FIELDVALUE(reqRef.productCode), '');
-		SET vQuantity = CAST(FIELDVALUE(reqRef.quantity) AS INTEGER DEFAULT 0);
+
+		-- Input validation: missing or invalid fields return HTTP 400 through the common error handler
+		IF vProductCode = '' THEN
+			CREATE LASTCHILD OF Environment TYPE Name NAME 'ClientError';
+			SET Environment.ClientError.code = 'VALIDATION_ERROR';
+			SET Environment.ClientError.message = 'productCode is required.';
+			THROW USER EXCEPTION SEVERITY 3 MESSAGE 2952 VALUES('Validation failed', 'productCode is missing');
+		END IF;
+
+		SET vQuantityDecimal = CAST(FIELDVALUE(reqRef.quantity) AS DECIMAL DEFAULT NULL);
+		IF vQuantityDecimal IS NULL OR vQuantityDecimal <= 0 OR vQuantityDecimal <> FLOOR(vQuantityDecimal) THEN
+			CREATE LASTCHILD OF Environment TYPE Name NAME 'ClientError';
+			SET Environment.ClientError.code = 'VALIDATION_ERROR';
+			SET Environment.ClientError.message = 'quantity must be a positive whole number.';
+			THROW USER EXCEPTION SEVERITY 3 MESSAGE 2952 VALUES('Validation failed', 'quantity is missing or invalid');
+		END IF;
+		SET vQuantity = CAST(vQuantityDecimal AS INTEGER DEFAULT 0);
 
 		-- Product catalogue lookup
 		IF vProductCode = 'P100' THEN
