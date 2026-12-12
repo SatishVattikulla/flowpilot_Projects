@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<MessagePool xmlns="http://wwww.ibm.com/iib/test/1.0.0">
+    <InputMessage timestamp="1797084400632" nodeId="FCMComposite_1_1" name="new message 1" id="1797084400632-6">
+        <plainText>%7B%0D%0A++%22customerId%22%3A+%22C5001%22%2C%0D%0A++%22productCode%22%3A+%22P100%22%2C%0D%0A++%22quantity%22%3A+2%2C%0D%0A++%22deliveryPostcode%22%3A+%22SW1A+1AA%22%0D%0A%7D</plainText>
+    </InputMessage>
+    <InputMessage timestamp="1797084458588" nodeId="FCMComposite_1_1" name="new message 2" id="1797084458588-61">
+        <plainText>%7B%0D%0A++%22customerId%22%3A+%22C5002%22%2C%0D%0A++%22productCode%22%3A+%22P200%22%2C%0D%0A++%22quantity%22%3A+5%2C%0D%0A++%22deliveryPostcode%22%3A+%22M1+1AE%22%0D%0A%7D</plainText>
+    </InputMessage>
+    <InputMessage timestamp="1797084493509" nodeId="FCMComposite_1_1" name="new message 3" id="1797084493509-120">
+        <plainText>%7B%0D%0A++%22customerId%22%3A+%22C5003%22%2C%0D%0A++%22productCode%22%3A+%22P100%22%2C%0D%0A++%22quantity%22%3A+%22two%22%2C%0D%0A++%22deliveryPostcode%22%3A+%22EH1+1YZ%22%0D%0A%7D</plainText>
+    </InputMessage>
+    <InputMessage timestamp="1797084633881" nodeId="FCMComposite_1_1" name="new message 4" id="1797084633881-220">
+        <plainText>%7B%0D%0A++%22customerId%22%3A+%22C5004%22%2C%0D%0A++%22productCode%22%3A+%22P100%22%2C%0D%0A++%22quantity%22%3A+2%2C</plainText>
+    </InputMessage>
+</MessagePool>

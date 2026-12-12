@@ -1,0 +1,3 @@
+# Prompt 1: build the order API
+
+Create an ACE application named PlaceOrder with an HTTP flow on /placeOrder that receives a JSON order request (customerId, productCode, quantity, deliveryPostcode). Look up the product in the Compute node: P100 is "Wireless Headphones" with a unit price of 80.00 and 25 in stock, P200 is "Smart Watch" with a unit price of 150.00 and 2 in stock. If the product code is unknown, reply with status REJECTED and reason UNKNOWN_PRODUCT. If quantity is greater than the stock, reply with status REJECTED and reason OUT_OF_STOCK. Otherwise reply with status CONFIRMED, an orderId, the productName, the quantity and the totalPrice, which is quantity times unit price. Reply with JSON.

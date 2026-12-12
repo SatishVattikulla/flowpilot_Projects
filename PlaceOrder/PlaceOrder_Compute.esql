@@ -1,0 +1,64 @@
+CREATE COMPUTE MODULE PlaceOrder_Compute
+	CREATE FUNCTION Main() RETURNS BOOLEAN
+	BEGIN
+		DECLARE reqRef REFERENCE TO InputRoot.JSON.Data;
+		DECLARE vProductCode CHARACTER;
+		DECLARE vQuantity INTEGER;
+		DECLARE vProductName CHARACTER;
+		DECLARE vUnitPrice DECIMAL;
+		DECLARE vStock INTEGER;
+		DECLARE vStatus CHARACTER;
+		DECLARE vReason CHARACTER;
+		DECLARE vOrderId CHARACTER;
+		DECLARE vTotalPrice DECIMAL;
+
+		SET vProductCode = COALESCE(FIELDVALUE(reqRef.productCode), '');
+		SET vQuantity = CAST(FIELDVALUE(reqRef.quantity) AS INTEGER DEFAULT 0);
+
+		-- Product catalogue lookup
+		IF vProductCode = 'P100' THEN
+			SET vProductName = 'Wireless Headphones';
+			SET vUnitPrice = 80.00;
+			SET vStock = 25;
+		ELSEIF vProductCode = 'P200' THEN
+			SET vProductName = 'Smart Watch';
+			SET vUnitPrice = 150.00;
+			SET vStock = 2;
+		END IF;
+
+		-- Decision logic
+		IF vProductName IS NULL THEN
+			SET vStatus = 'REJECTED';
+			SET vReason = 'UNKNOWN_PRODUCT';
+		ELSEIF vQuantity > vStock THEN
+			SET vStatus = 'REJECTED';
+			SET vReason = 'OUT_OF_STOCK';
+		ELSE
+			SET vStatus = 'CONFIRMED';
+			SET vOrderId = 'ORD-' || UUIDASCHAR;
+			SET vTotalPrice = vUnitPrice * vQuantity;
+		END IF;
+
+		-- Keep the HTTP reply correlation information from the input message
+		SET OutputLocalEnvironment = InputLocalEnvironment;
+
+		-- HTTPReplyHeader must be created before the body domain (BIP6062W)
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'HTTPReplyHeader' NAME 'HTTPReplyHeader';
+		SET OutputRoot.HTTPReplyHeader."Content-Type" = 'application/json';
+
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'JSON';
+		CREATE LASTCHILD OF OutputRoot.JSON TYPE Name NAME 'Data';
+		SET OutputRoot.JSON.Data.status = vStatus;
+
+		IF vStatus = 'CONFIRMED' THEN
+			SET OutputRoot.JSON.Data.orderId = vOrderId;
+			SET OutputRoot.JSON.Data.productName = vProductName;
+			SET OutputRoot.JSON.Data.quantity = vQuantity;
+			SET OutputRoot.JSON.Data.totalPrice = vTotalPrice;
+		ELSE
+			SET OutputRoot.JSON.Data.reason = vReason;
+		END IF;
+
+		RETURN TRUE;
+	END;
+END MODULE;
