@@ -1,0 +1,68 @@
+CREATE COMPUTE MODULE CalculateRenewalPremiumWithErrorHandling_Compute
+	CREATE FUNCTION Main() RETURNS BOOLEAN
+	BEGIN
+		DECLARE reqRef REFERENCE TO InputRoot.JSON.Data;
+		DECLARE vPolicyNumber CHARACTER;
+		DECLARE vPolicyType CHARACTER;
+		DECLARE vBasePremium DECIMAL;
+		DECLARE vClaimsLastYear INTEGER;
+		DECLARE vRenewalDate CHARACTER;
+		DECLARE vValidationError CHARACTER;
+		DECLARE vNewPremium DECIMAL;
+		DECLARE vAdjustment CHARACTER;
+		DECLARE vQuoteReference CHARACTER;
+
+		SET vPolicyNumber = TRIM(COALESCE(CAST(FIELDVALUE(reqRef.policyNumber) AS CHARACTER), ''));
+		SET vPolicyType = TRIM(COALESCE(CAST(FIELDVALUE(reqRef.policyType) AS CHARACTER), ''));
+		SET vBasePremium = CAST(FIELDVALUE(reqRef.basePremium) AS DECIMAL DEFAULT NULL);
+		SET vClaimsLastYear = CAST(FIELDVALUE(reqRef.claimsLastYear) AS INTEGER DEFAULT NULL);
+		SET vRenewalDate = CAST(FIELDVALUE(reqRef.renewalDate) AS CHARACTER);
+
+		-- Validate the request. Environment survives the exception, so the error handler reads the client-safe message from it
+		IF vPolicyNumber = '' THEN
+			SET vValidationError = 'policyNumber is required';
+		ELSEIF vPolicyType = '' THEN
+			SET vValidationError = 'policyType is required';
+		ELSEIF vBasePremium IS NULL OR vBasePremium <= 0 THEN
+			SET vValidationError = 'basePremium must be a number greater than 0';
+		ELSEIF vClaimsLastYear IS NULL OR vClaimsLastYear < 0 THEN
+			SET vValidationError = 'claimsLastYear must be a whole number of 0 or more';
+		ELSEIF vRenewalDate IS NULL OR LENGTH(vRenewalDate) <> 10 OR NOT (vRenewalDate LIKE '____-__-__') THEN
+			SET vValidationError = 'renewalDate must be in the format YYYY-MM-DD';
+		END IF;
+
+		IF vValidationError IS NOT NULL THEN
+			SET Environment.Error.clientMessage = vValidationError;
+			THROW USER EXCEPTION SEVERITY 3 MESSAGE 2952 VALUES('Validation failed', vValidationError);
+		END IF;
+
+		IF vClaimsLastYear = 0 THEN
+			SET vNewPremium = ROUND(vBasePremium * 0.80, 2);
+			SET vAdjustment = 'NO_CLAIM_BONUS_20_PERCENT_DISCOUNT';
+		ELSEIF vClaimsLastYear = 1 THEN
+			SET vNewPremium = ROUND(vBasePremium, 2);
+			SET vAdjustment = 'NO_CHANGE';
+		ELSE
+			SET vNewPremium = ROUND(vBasePremium * 1.15, 2);
+			SET vAdjustment = 'CLAIMS_LOADING_15_PERCENT';
+		END IF;
+
+		SET vQuoteReference = 'QR' || CAST(CURRENT_TIMESTAMP AS CHARACTER FORMAT 'yyyyMMddHHmmssSSS') || '-' || CAST(CAST(RAND() * 1000000 AS INTEGER) AS CHARACTER);
+
+		-- Keep the HTTP reply correlation information from the input message
+		SET OutputLocalEnvironment = InputLocalEnvironment;
+
+		-- HTTPReplyHeader must be created before the body domain (BIP6062W)
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'HTTPReplyHeader' NAME 'HTTPReplyHeader';
+		SET OutputRoot.HTTPReplyHeader."Content-Type" = 'application/json';
+
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'JSON';
+		CREATE LASTCHILD OF OutputRoot.JSON TYPE Name NAME 'Data';
+		SET OutputRoot.JSON.Data.quoteReference = vQuoteReference;
+		SET OutputRoot.JSON.Data.newPremium = vNewPremium;
+		SET OutputRoot.JSON.Data.adjustmentApplied = vAdjustment;
+		SET OutputRoot.JSON.Data.renewalDate = vRenewalDate;
+
+		RETURN TRUE;
+	END;
+END MODULE;

@@ -1,0 +1,62 @@
+BROKER SCHEMA common.error
+
+CREATE COMPUTE MODULE CommonErrorHandler_Compute
+	CREATE FUNCTION Main() RETURNS BOOLEAN
+	BEGIN
+		DECLARE errReference CHARACTER;
+		DECLARE errNumber INTEGER 0;
+		DECLARE errNode CHARACTER '';
+		DECLARE errText CHARACTER '';
+		DECLARE isParserError BOOLEAN FALSE;
+		DECLARE httpStatus INTEGER 500;
+		DECLARE errorCode CHARACTER 'INTERNAL_ERROR';
+		DECLARE clientMessage CHARACTER 'An internal error occurred. Quote the reference when contacting support.';
+		DECLARE ex REFERENCE TO InputExceptionList.*[1];
+
+		-- Create the reference first so the log, the reply and the client all carry the same value
+		SET errReference = UUIDASCHAR;
+		SET Environment.Error.reference = errReference;
+
+		-- Walk the ExceptionList to the innermost exception, keeping the last Number, Label and Text
+		WHILE LASTMOVE(ex) DO
+			IF FIELDNAME(ex) = 'ParserException' THEN
+				SET isParserError = TRUE;
+			END IF;
+			IF FIELDVALUE(ex.Number) IS NOT NULL THEN
+				SET errNumber = FIELDVALUE(ex.Number);
+				SET errNode = COALESCE(FIELDVALUE(ex.Label), errNode);
+				SET errText = COALESCE(FIELDVALUE(ex.Text), errText);
+			END IF;
+			MOVE ex LASTCHILD;
+		END WHILE;
+
+		-- Choose the client-safe response. Routing uses the flags above, never the raw text
+		IF Environment.Error.clientMessage IS NOT NULL THEN
+			SET httpStatus = 400;
+			SET errorCode = 'VALIDATION_FAILED';
+			SET clientMessage = Environment.Error.clientMessage;
+		ELSEIF isParserError THEN
+			SET httpStatus = 400;
+			SET errorCode = 'INVALID_REQUEST_BODY';
+			SET clientMessage = 'The request body is not valid';
+		END IF;
+
+		-- Log the full detail to the event log. The client never sees this text
+		LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(errReference, 'CalculateRenewalPremiumWithErrorHandling', errNode, CAST(errNumber AS CHARACTER), errorCode, errText);
+
+		SET OutputLocalEnvironment = InputLocalEnvironment;
+		SET OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode = httpStatus;
+
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'HTTPReplyHeader' NAME 'HTTPReplyHeader';
+		SET OutputRoot.HTTPReplyHeader."Content-Type" = 'application/json';
+
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'JSON';
+		CREATE LASTCHILD OF OutputRoot.JSON TYPE Name NAME 'Data';
+		SET OutputRoot.JSON.Data.status = 'error';
+		SET OutputRoot.JSON.Data.errorCode = errorCode;
+		SET OutputRoot.JSON.Data.message = clientMessage;
+		SET OutputRoot.JSON.Data.reference = errReference;
+
+		RETURN TRUE;
+	END;
+END MODULE;
