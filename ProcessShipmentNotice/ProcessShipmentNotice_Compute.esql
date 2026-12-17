@@ -1,0 +1,48 @@
+CREATE COMPUTE MODULE ProcessShipmentNotice_Compute
+	CREATE FUNCTION Main() RETURNS BOOLEAN
+	BEGIN
+		DECLARE reqRef REFERENCE TO InputRoot.JSON.Data;
+		DECLARE vShipmentId CHARACTER;
+		DECLARE vOrderId CHARACTER;
+		DECLARE vCarrier CHARACTER;
+		DECLARE vParcelsDecimal DECIMAL;
+		DECLARE vDispatchDateText CHARACTER;
+		DECLARE vError CHARACTER '';
+
+		SET vShipmentId = COALESCE(FIELDVALUE(reqRef.shipmentId), '');
+		SET vOrderId = COALESCE(FIELDVALUE(reqRef.orderId), '');
+		SET vCarrier = COALESCE(FIELDVALUE(reqRef.carrier), '');
+		SET vDispatchDateText = COALESCE(FIELDVALUE(reqRef.dispatchDate), '');
+		SET vParcelsDecimal = CAST(FIELDVALUE(reqRef.parcels) AS DECIMAL DEFAULT NULL);
+
+		-- Validation: the first failing rule sets vError; the request is then rejected
+		IF vShipmentId = '' THEN
+			SET vError = 'shipmentId is required.';
+		ELSEIF vOrderId = '' THEN
+			SET vError = 'orderId is required.';
+		ELSEIF vCarrier = '' THEN
+			SET vError = 'carrier is required.';
+		ELSEIF vParcelsDecimal IS NULL OR vParcelsDecimal <= 0 OR vParcelsDecimal <> FLOOR(vParcelsDecimal) THEN
+			SET vError = 'parcels must be a positive whole number.';
+		ELSEIF CAST(vDispatchDateText AS DATE FORMAT 'yyyy-MM-dd' DEFAULT NULL) IS NULL THEN
+			SET vError = 'dispatchDate is required in the format yyyy-MM-dd.';
+		END IF;
+
+		IF vError <> '' THEN
+			-- Client-safe text for the common error handler; THROW routes the message to the catch path
+			CREATE LASTCHILD OF Environment TYPE Name NAME 'ClientError';
+			SET Environment.ClientError.code = 'VALIDATION_ERROR';
+			SET Environment.ClientError.message = vError;
+			THROW USER EXCEPTION SEVERITY 3 MESSAGE 2952 VALUES('Validation failed', vError);
+		END IF;
+
+		-- Build the DISPATCHED confirmation for SHIPMENT.OUT
+		CREATE LASTCHILD OF OutputRoot DOMAIN 'JSON';
+		CREATE LASTCHILD OF OutputRoot.JSON TYPE Name NAME 'Data';
+		SET OutputRoot.JSON.Data.shipmentId = vShipmentId;
+		SET OutputRoot.JSON.Data.orderId = vOrderId;
+		SET OutputRoot.JSON.Data.status = 'DISPATCHED';
+
+		RETURN TRUE;
+	END;
+END MODULE;
