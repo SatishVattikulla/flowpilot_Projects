@@ -12,13 +12,13 @@
       <nodes xmi:type="ComIbmCompute.msgnode:FCMComposite_1" xmi:id="FCMComposite_1_2" location="250,50" computeExpression="esql://routine/#ProcessShipmentNotice_Compute.Main" computeMode="message">
         <translation xmi:type="utility:ConstantString" string="ProcessShipmentNotice"/>
       </nodes>
-      <nodes xmi:type="ComIbmMQOutput.msgnode:FCMComposite_1" xmi:id="FCMComposite_1_3" location="450,50" queueName="SHIPMENT.OUT" queueManagerName="QM1" transactionMode="yes" persistenceMode="Persistent">
+      <nodes xmi:type="ComIbmMQOutput.msgnode:FCMComposite_1" xmi:id="FCMComposite_1_3" location="450,50" queueName="SHIPMENT.OUT" destinationQueueManagerName="QM1" transactionMode="yes" persistenceMode="yes">
         <translation xmi:type="utility:ConstantString" string="ShipmentConfirmationOutput"/>
       </nodes>
       <nodes xmi:type="common_error_CommonErrorHandler.subflow:FCMComposite_1" xmi:id="FCMComposite_1_4" location="251,333">
         <translation xmi:type="utility:ConstantString" string="CommonErrorHandler"/>
       </nodes>
-      <nodes xmi:type="ComIbmMQOutput.msgnode:FCMComposite_1" xmi:id="FCMComposite_1_5" location="450,333" queueName="SHIPMENT.IN.ERROR" queueManagerName="QM1" transactionMode="yes" persistenceMode="Persistent">
+      <nodes xmi:type="ComIbmMQOutput.msgnode:FCMComposite_1" xmi:id="FCMComposite_1_5" location="450,333" queueName="SHIPMENT.IN.ERROR" destinationQueueManagerName="QM1" transactionMode="yes" persistenceMode="yes">
         <translation xmi:type="utility:ConstantString" string="ShipmentErrorOutput"/>
       </nodes>
       <connections xmi:type="eflow:FCMConnection" xmi:id="FCMConnection_1" targetNode="FCMComposite_1_2" sourceNode="FCMComposite_1_1" sourceTerminalName="OutTerminal.out" targetTerminalName="InTerminal.in"/>

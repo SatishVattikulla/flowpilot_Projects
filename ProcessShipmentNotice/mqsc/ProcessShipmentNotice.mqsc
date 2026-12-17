@@ -1,0 +1,14 @@
+* MQSC definitions for ProcessShipmentNotice
+* Run with: runmqsc QM1 < ProcessShipmentNotice.mqsc
+
+* Input queue: 2 backouts (one retry) before the message goes to the backout queue
+DEFINE QLOCAL('SHIPMENT.IN') REPLACE DEFPSIST(YES) BOTHRESH(2) BOQNAME('SHIPMENT.IN.BACKOUT')
+
+* Backout queue for poison messages
+DEFINE QLOCAL('SHIPMENT.IN.BACKOUT') REPLACE DEFPSIST(YES)
+
+* Business output queue
+DEFINE QLOCAL('SHIPMENT.OUT') REPLACE DEFPSIST(YES)
+
+* Error queue for non-retryable errors
+DEFINE QLOCAL('SHIPMENT.IN.ERROR') REPLACE DEFPSIST(YES)

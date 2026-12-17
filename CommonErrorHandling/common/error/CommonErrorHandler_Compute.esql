@@ -8,6 +8,7 @@ CREATE COMPUTE MODULE CommonErrorHandler_Compute
 		DECLARE vNode CHARACTER '';
 		DECLARE vCause CHARACTER '';
 		DECLARE vIsParseError BOOLEAN;
+		DECLARE vRetryable BOOLEAN FALSE;
 		DECLARE vClientCode CHARACTER;
 		DECLARE vClientMessage CHARACTER;
 		DECLARE vRef CHARACTER;
@@ -47,6 +48,11 @@ CREATE COMPUTE MODULE CommonErrorHandler_Compute
 			SET vMessage = vClientMessage;
 		END IF;
 
+		-- Parse and validation errors are non-retryable; anything else cannot be classified, so it is retryable (rethrown for MQ backout)
+		IF NOT vIsParseError AND vClientMessage IS NULL THEN
+			SET vRetryable = TRUE;
+		END IF;
+
 		-- Build the error record (this handler is the only place that creates Environment.Error)
 		CREATE LASTCHILD OF Environment TYPE Name NAME 'Error';
 		SET Environment.Error.reference = vRef;
@@ -56,23 +62,45 @@ CREATE COMPUTE MODULE CommonErrorHandler_Compute
 		SET Environment.Error.httpStatus = vStatus;
 		SET Environment.Error.cause = vCause;
 		SET Environment.Error.timestamp = CURRENT_TIMESTAMP;
+		SET Environment.Error.retryable = vRetryable;
 
 		-- Write the error to the integration server event log, reference first
 		LOG EVENT SEVERITY 3 MESSAGE 2951 VALUES(vRef, vErrorCode, CAST(vStatus AS CHARACTER), vNode, vCause);
 
-		-- HTTP reply: status code, then a JSON body with no internal details
-		SET OutputLocalEnvironment = InputLocalEnvironment;
-		SET OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode = vStatus;
+		IF EXISTS(InputRoot.HTTPInputHeader[]) THEN
+			-- HTTP reply: status code, then a JSON body with no internal details
+			SET OutputLocalEnvironment = InputLocalEnvironment;
+			SET OutputLocalEnvironment.Destination.HTTP.ReplyStatusCode = vStatus;
 
-		CREATE LASTCHILD OF OutputRoot DOMAIN 'HTTPReplyHeader' NAME 'HTTPReplyHeader';
-		SET OutputRoot.HTTPReplyHeader."Content-Type" = 'application/json';
+			CREATE LASTCHILD OF OutputRoot DOMAIN 'HTTPReplyHeader' NAME 'HTTPReplyHeader';
+			SET OutputRoot.HTTPReplyHeader."Content-Type" = 'application/json';
 
-		CREATE LASTCHILD OF OutputRoot DOMAIN 'JSON';
-		CREATE LASTCHILD OF OutputRoot.JSON TYPE Name NAME 'Data';
-		SET OutputRoot.JSON.Data.status = 'ERROR';
-		SET OutputRoot.JSON.Data.errorCode = vErrorCode;
-		SET OutputRoot.JSON.Data.message = vMessage;
-		SET OutputRoot.JSON.Data.reference = vRef;
+			CREATE LASTCHILD OF OutputRoot DOMAIN 'JSON';
+			CREATE LASTCHILD OF OutputRoot.JSON TYPE Name NAME 'Data';
+			SET OutputRoot.JSON.Data.status = 'ERROR';
+			SET OutputRoot.JSON.Data.errorCode = vErrorCode;
+			SET OutputRoot.JSON.Data.message = vMessage;
+			SET OutputRoot.JSON.Data.reference = vRef;
+		ELSE
+			-- Non-HTTP (for example MQ): retryable errors are rethrown so backout applies
+			IF vRetryable THEN
+				THROW USER EXCEPTION SEVERITY 3 MESSAGE 2953 VALUES('Retryable error, rolling back', vRef);
+			END IF;
+
+			-- Non-retryable: send the original message unchanged, with error details in MQRFH2 usr properties
+			SET OutputRoot = InputRoot;
+			IF EXISTS(OutputRoot.MQMD[]) AND NOT EXISTS(OutputRoot.MQRFH2[]) THEN
+				CREATE NEXTSIBLING OF OutputRoot.MQMD DOMAIN 'MQRFH2';
+			END IF;
+			IF EXISTS(OutputRoot.MQRFH2[]) THEN
+				IF NOT EXISTS(OutputRoot.MQRFH2.usr[]) THEN
+					CREATE LASTCHILD OF OutputRoot.MQRFH2 NAME 'usr';
+				END IF;
+				SET OutputRoot.MQRFH2.usr.errorReference = vRef;
+				SET OutputRoot.MQRFH2.usr.errorCode = vErrorCode;
+				SET OutputRoot.MQRFH2.usr.errorReason = vCause;
+			END IF;
+		END IF;
 
 		RETURN TRUE;
 	END;
